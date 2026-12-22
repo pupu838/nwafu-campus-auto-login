@@ -1,127 +1,69 @@
-param(
-    [switch]$SkipDriverBundle
-)
-
-$ErrorActionPreference = "Stop"
-Set-Location -Path $PSScriptRoot
-
-function Resolve-PythonLauncher {
-    $candidates = @()
-
-    $knownPython = "C:/Users/Administrator/AppData/Local/Microsoft/WindowsApps/python3.9.exe"
-    if (Test-Path -LiteralPath $knownPython) {
-        $candidates += @{
-            Exe = $knownPython
-            PrefixArgs = @()
-        }
-    }
-
-    $pyCmd = Get-Command py -ErrorAction SilentlyContinue
-    if ($pyCmd) {
-        $candidates += @{
-            Exe = $pyCmd.Source
-            PrefixArgs = @("-3")
-        }
-    }
-
-    $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
-    if ($pythonCmd) {
-        $candidates += @{
-            Exe = $pythonCmd.Source
-            PrefixArgs = @()
-        }
-    }
-
-    foreach ($candidate in $candidates) {
-        try {
-            & $candidate.Exe @($candidate.PrefixArgs) --version | Out-Null
-            if ($LASTEXITCODE -eq 0) {
-                return $candidate
-            }
-        }
-        catch {
-            continue
-        }
-    }
-
-    throw "Python launcher not found or unavailable. Install Python 3.9+ first."
-}
-
-function Find-CachedEdgeDriver {
-    $roots = @(
-        (Join-Path $env:LOCALAPPDATA "SeleniumManager\msedgedriver\win64"),
-        (Join-Path $env:LOCALAPPDATA "selenium\msedgedriver\win64"),
-        (Join-Path $env:USERPROFILE ".cache\selenium\msedgedriver\win64")
-    )
-
-    $matches = @()
-    foreach ($root in $roots) {
-        if (-not (Test-Path -LiteralPath $root)) {
-            continue
-        }
-        $found = Get-ChildItem -Path $root -Filter "msedgedriver.exe" -Recurse -File -ErrorAction SilentlyContinue
-        if ($found) {
-            $matches += $found
-        }
-    }
-
-    if (-not $matches) {
-        return $null
-    }
-
-    return ($matches | Sort-Object -Property LastWriteTime -Descending | Select-Object -First 1).FullName
-}
-
-$driverDir = Join-Path $PSScriptRoot "drivers"
-$driverTarget = Join-Path $driverDir "msedgedriver.exe"
-New-Item -Path $driverDir -ItemType Directory -Force | Out-Null
-
-if (-not $SkipDriverBundle) {
-    $cachedDriver = Find-CachedEdgeDriver
-    if ($cachedDriver) {
-        Copy-Item -Path $cachedDriver -Destination $driverTarget -Force
-        Write-Host "[INFO] Bundled EdgeDriver: $cachedDriver"
-    }
-    elseif (Test-Path -LiteralPath $driverTarget) {
-        Write-Host "[INFO] Reusing existing bundled EdgeDriver: $driverTarget"
-    }
-    else {
-        Write-Warning "No cached EdgeDriver found. Build will rely on Selenium Manager at runtime."
+﻿param([string]$Sdk, [switch]$Test, [switch]$WebViewTest)
+$ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath $PSScriptRoot
+$vs = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\2022'
+$csc = Get-ChildItem "$vs\*\MSBuild\Current\Bin\Roslyn\csc.exe" | Select-Object -First 1 -ExpandProperty FullName
+if (!$csc) { $csc = (Get-Command csc.exe).Source }
+$version = '1.0.2365.46'
+if (!$Sdk) {
+    $Sdk = "$env:USERPROFILE\.nuget\packages\microsoft.web.webview2\$version"
+    if (!(Test-Path -LiteralPath $Sdk)) {
+        $Sdk = "$env:ProgramFiles\Microsoft Office\root\Office16\ADDINS\Microsoft Power Query for Excel Integrated\bin"
     }
 }
-
-$python = Resolve-PythonLauncher
-& $python.Exe @($python.PrefixArgs) -m PyInstaller -y NWAFUAutoLogin.spec
-if ($LASTEXITCODE -ne 0) {
-    throw "PyInstaller build failed with exit code $LASTEXITCODE."
+if (Test-Path -LiteralPath "$Sdk\lib\net462\Microsoft.Web.WebView2.WinForms.dll") {
+    $managed = "$Sdk\lib\net462"
+    $loader = "$Sdk\runtimes\win-x64\native\WebView2Loader.dll"
+} else {
+    $managed = $Sdk
+    $loader = "$Sdk\WebView2Loader.dll"
 }
-
-$distExe = Join-Path $PSScriptRoot "dist\NWAFUAutoLogin.exe"
-if (-not (Test-Path -LiteralPath $distExe)) {
-    throw "Build succeeded but EXE not found: $distExe"
+$out = if ($Test) { 'build\tests' } else { 'release\v2' }
+New-Item -ItemType Directory -Force -Path $out | Out-Null
+$assembly = @('Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll')
+foreach ($source in @("$managed\$($assembly[0])", "$managed\$($assembly[1])", $loader)) {
+    if (!(Test-Path -LiteralPath $source)) { throw "Install Microsoft.Web.WebView2 $version and pass its root with -Sdk" }
+    Copy-Item -LiteralPath $source -Destination $out -Force
 }
-
-$releaseDir = Join-Path $PSScriptRoot "release"
-New-Item -Path $releaseDir -ItemType Directory -Force | Out-Null
-
-$releaseExe = Join-Path $releaseDir "NWAFUAutoLogin.exe"
-Copy-Item -Path $distExe -Destination $releaseExe -Force
-
-$releaseDriver = Join-Path $releaseDir "msedgedriver.exe"
-if (Test-Path -LiteralPath $driverTarget) {
-    Copy-Item -Path $driverTarget -Destination $releaseDriver -Force
+Add-Type -AssemblyName System.Drawing
+$bmp = [Drawing.Bitmap]::new(64,64)
+$graphics = [Drawing.Graphics]::FromImage($bmp)
+$graphics.SmoothingMode = 'AntiAlias'
+$brush = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(0,111,99))
+$graphics.FillEllipse($brush,1,1,62,62)
+$pen = [Drawing.Pen]::new([Drawing.Color]::White,4)
+$pen.StartCap = $pen.EndCap = 'Round'
+foreach ($radius in @(24,16,8)) { $graphics.DrawArc($pen,32-$radius,44-$radius,2*$radius,2*$radius,224,92) }
+$graphics.FillEllipse([Drawing.Brushes]::White,29,42,6,6)
+$icon = [Drawing.Icon]::FromHandle($bmp.GetHicon())
+New-Item -ItemType Directory -Force -Path build | Out-Null
+$stream = [IO.File]::Create("$PSScriptRoot\build\app.ico")
+try { $icon.Save($stream) } finally {
+    $stream.Dispose()
+    $icon.Dispose()
+    $graphics.Dispose()
+    $bmp.Dispose()
+    $pen.Dispose()
+    $brush.Dispose()
 }
-
-$zipPath = Join-Path $releaseDir "NWAFUAutoLogin-win64.zip"
-if (Test-Path -LiteralPath $zipPath) {
-    Remove-Item -LiteralPath $zipPath -Force
+$exe = "$out\NWAFUAutoLogin.exe"
+$options = @('/nologo','/codepage:65001','/langversion:latest','/deterministic','/optimize+','/platform:x64',
+    '/target:winexe','/win32icon:build\app.ico',"/out:$exe",'/r:System.Web.Extensions.dll','/r:System.Net.Http.dll',
+    "/r:$out\$($assembly[0])","/r:$out\$($assembly[1])",'src\*.cs')
+if ($Test) { $options += @('/define:TEST','/main:Campus.Tests','tests\*.cs') }
+& $csc @options
+if ($LASTEXITCODE) { throw 'Compilation failed' }
+if ($Test) {
+    $mode = if ($WebViewTest) { '--webview' } else { '--offline' }
+    $run = Start-Process -FilePath "$PSScriptRoot\$exe" -ArgumentList $mode -WindowStyle Hidden -PassThru
+    $log = "$PSScriptRoot\$out\results-$($run.Id).log"
+    if (!$run.WaitForExit(60000)) { $run.Kill(); Get-Content $log; throw 'Tests timed out' }
+    Get-Content -LiteralPath $log
+    if ($run.ExitCode) { throw 'Tests failed' }
+    & node tests\portal.test.js
+    if ($LASTEXITCODE) { throw 'Portal tests failed' }
+} else {
+    $files = @($exe, "$out\$($assembly[0])", "$out\$($assembly[1])", "$out\WebView2Loader.dll")
+    Compress-Archive -LiteralPath $files -DestinationPath 'release\NWAFUAutoLogin-v2-win64.zip' -Force
+    Get-Item -LiteralPath $files | Select-Object Name, Length
 }
-if (Test-Path -LiteralPath $releaseDriver) {
-    Compress-Archive -Path @($releaseExe, $releaseDriver) -DestinationPath $zipPath -Force
-}
-else {
-    Compress-Archive -Path $releaseExe -DestinationPath $zipPath -Force
-}
-
-Write-Host "[OK] Release EXE : $releaseExe"
-Write-Host "[OK] Release ZIP : $zipPath"
