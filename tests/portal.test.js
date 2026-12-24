@@ -1,4 +1,4 @@
-﻿const fs = require("node:fs");
+const fs = require("node:fs");
 const vm = require("node:vm");
 const assert = require("node:assert/strict");
 const load = name => fs.readFileSync("build/tests/" + name + ".js", "utf8");
@@ -35,6 +35,9 @@ assert.equal(pass.value,"A'\"中文\\!");
 assert.deepEqual(pass.events,["input","change","blur"]);
 button.innerText = "注销";
 run(submit,"online");
+context.document.body.innerText = "通知 已经在线了 确认";
+run(inspect,"busy");
+run(submit,"busy");
 button.innerText = "登录";
 context.document.body.innerText = "账号或密码有误";
 run(submit,"rejected");

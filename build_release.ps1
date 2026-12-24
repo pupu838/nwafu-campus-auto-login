@@ -1,4 +1,4 @@
-﻿param([string]$Sdk, [switch]$Test, [switch]$WebViewTest)
+param([string]$Sdk, [switch]$Test, [switch]$WebViewTest)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $vs = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\2022'

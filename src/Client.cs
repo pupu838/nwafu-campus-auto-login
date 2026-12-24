@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -160,8 +160,9 @@ namespace Campus
             info = LabelAt("仅在连接 NWAFU 时尝试登录",102,65,305,24,small,muted);
             toggle = Action("开启自动检查",36,101,182,39,teal,Color.White,Toggle);
             check = Action("立即检查",230,101,182,39,Color.White,teal,Manual);
-            LabelAt("校园网账号",28,165,210,30,bold,ink);
-            forget = Action("清除账号",324,165,94,30,Color.White,muted,Forget);
+            Action("账号库",225,165,90,30,Color.White,teal,Pool);
+            LabelAt("主账号",28,165,182,30,bold,ink);
+            forget = Action("清空全部",324,165,94,30,Color.White,muted,Forget);
             user = Field(30,199,388,128);
             user.AccessibleName = "校园网账号";
             LabelAt("登录密码",28,245,130,30,bold,ink);
@@ -196,6 +197,9 @@ namespace Campus
             try
             {
                 settings = Settings.Read(directory);
+                if(File.Exists(OrderPath))order=ParseOrder(File.ReadAllText(OrderPath));
+                loadAccount=()=>ReadSlot(order[0]);
+                saveAccount=value=>Vault.Save(value,Key(order[0]));
                 startup.Checked = Startup.Enabled;
                 savedUser = loadAccount()?.User;
                 user.Text = savedUser ?? "";
@@ -249,7 +253,7 @@ namespace Campus
             if (!int.TryParse(interval.Text, out int seconds) || seconds < 5 || seconds > 86400)
             { Message("检查间隔请填 5 到 86400 之间的整数秒。",true); return false; }
             if (name == "" && (password.Text != "" || savedUser != null))
-            { Message("请输入账号，移除已存信息请点「清除账号」。",true); return false; }
+            { Message("请输入账号，移除已存信息请点「账号库」。",true); return false; }
             if (name != "" && name != savedUser && password.Text == "")
             { Message("新账号需要同时填写密码。",true); return false; }
 
@@ -314,11 +318,11 @@ namespace Campus
         }
         void Forget(object sender, EventArgs e)
         {
-            if (MessageBox.Show(this,"清除本机保存的新旧版校园网账号和密码，并暂停自动检查？",
+            if (MessageBox.Show(this,"清除主账号及全部备用账号和密码，并暂停自动检查？",
                 Text,MessageBoxButtons.OKCancel,MessageBoxIcon.Question) != DialogResult.OK) return;
             pending?.Cancel();
             if (settings.Monitoring) Toggle(this, e);
-            try { Vault.Forget(); }
+            try { Vault.Forget(); for(int i=1;i<=3;i++) Vault.Remove(Key(i)); }
             catch { Message("清除未完成，请检查 Windows 凭据管理器。",true); return; }
             savedUser = null;
             user.Clear();
@@ -343,9 +347,10 @@ namespace Campus
                     Display("请重新保存账号","Windows 凭据不可用，自动检查已挂起");
                     return;
                 }
-                result = await checkNetwork(this, directory, account, request.Token);
+                result = await Failover(account,request.Token);
+                if(result!=Result.Online) Audit.Write(directory,"check="+result);
             }
-            catch (Exception) { result = Result.PortalError; }
+            catch (Exception ex) { Audit.Write(directory,"error="+ex.GetType().Name); result = Result.PortalError; }
             finally
             {
                 pending = null;
@@ -369,14 +374,17 @@ namespace Campus
                 case Result.Runtime: text = "缺少 WebView2"; detail = "请安装或修复 WebView2 运行时"; break;
                 case Result.Blocked: text = "已拦截异常跳转"; detail = "请核对校园网认证地址"; break;
                 case Result.Rejected: text = "认证未通过"; detail = "请检查账号密码，再点立即检查"; break;
+                case Result.Busy: text="提示已在线，外网未通过"; detail="请检查账号占用及备用账号"; break;
+                case Result.NoInternet: text="外网验证未通过"; detail="未确认本机可以上网"; break;
                 case Result.Unconfirmed: text = "未确认登录结果"; detail = "请检查认证页或网络连接"; break;
                 case Result.Unreachable: text = "认证页无法打开"; detail = "已重试，请检查 TUN 或校园网 DNS"; break;
                 default: text = "无法完成认证"; detail = "请检查认证页或 WebView2"; break;
             }
             bool failed = result != Result.Online && result != Result.SignedIn && result != Result.Away;
             failures = failed ? Math.Min(failures + 1, 5) : 0;
-            int delay = failed ? Math.Max(settings.Interval, 60 << (failures - 1)) : settings.Interval;
+            int delay = failed ? Math.Max(settings.Interval, Math.Min(120,60 << (failures - 1))) : settings.Interval;
             next = DateTime.UtcNow.AddSeconds(delay);
+            if(failed) Audit.Write(directory,"delay_seconds="+delay);
             if (result == Result.Rejected || result == Result.Blocked)
             {
                 settings.Monitoring = false;
@@ -423,3 +431,5 @@ namespace Campus
         }
     }
 }
+
+

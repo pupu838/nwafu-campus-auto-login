@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel;
 using System.IO;
 using System.Net.Http;
@@ -11,11 +11,11 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace Campus
 {
-    internal enum Result { Away, Online, SignedIn, Rejected, Unconfirmed, Location, WifiError, Runtime, Blocked, PortalError, Unreachable }
+    internal enum Result { Away, Online, SignedIn, Rejected, Unconfirmed, Location, WifiError, Runtime, Blocked, PortalError, Unreachable, Busy, NoInternet }
 
     internal static class Portal
     {
-        internal const string Origin = "https://portal.nwafu.edu.cn";
+        internal static bool LastSubmission; internal const string Origin = "https://portal.nwafu.edu.cn";
         internal const string Url = Origin + "/srun_portal_success?ac_id=1&theme=pro";
         static readonly HttpClient Probe = new HttpClient(new HttpClientHandler {
             AllowAutoRedirect = false, UseCookies = false, UseProxy = false
@@ -27,6 +27,20 @@ namespace Campus
                 uri.Scheme == "https" && uri.IsDefaultPort && uri.Host == "portal.nwafu.edu.cn" && uri.UserInfo == "";
         }
 
+        static readonly HttpClient External = new HttpClient(new HttpClientHandler {
+            AllowAutoRedirect=false, UseCookies=false, UseProxy=false
+        }) { Timeout=TimeSpan.FromSeconds(5) };
+        internal static async Task<bool> Confirm(CancellationToken token)
+        {
+            return await Connected(token) && await HttpsOk(token);
+        }
+        static async Task<bool> HttpsOk(CancellationToken token) {
+            try {
+                using(var r=await External.GetAsync("https://www.baidu.com/",HttpCompletionOption.ResponseHeadersRead,token))
+                    return r.StatusCode==System.Net.HttpStatusCode.OK;
+            } catch(HttpRequestException){return false;}
+              catch(OperationCanceledException) when(!token.IsCancellationRequested){return false;}
+        }
         static async Task<bool> Connected(CancellationToken token)
         {
             try
@@ -43,17 +57,29 @@ namespace Campus
         {
             try
             {
-                return await WithRetry(async () =>
+                LastSubmission=false; try { return await WithRetry(async () =>
                 {
                     if (!await Task.Run(Wifi.OnCampus, stop)) return Result.Away;
-                    if (await Connected(stop)) return Result.Online;
+                    if (await Connected(stop)) return await HttpsOk(stop) ? Result.Online : Result.NoInternet;
                     stop.ThrowIfCancellationRequested();
                     using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop))
                     {
                         deadline.CancelAfter(TimeSpan.FromSeconds(35));
-                        return await Authenticate(parent, directory, account, deadline.Token, Wifi.OnCampus);
+                        var outcome = await Authenticate(parent, directory, account, deadline.Token, Wifi.OnCampus);
+                    Audit.Write(directory, "portal="+outcome);
+                    if (outcome!=Result.Busy && outcome!=Result.Online && outcome!=Result.SignedIn && outcome!=Result.Unconfirmed) return outcome;
+                    await Task.Delay(2000,stop);
+                    if (!await Task.Run(Wifi.OnCampus,stop)) return Result.Away;
+                    if(await Confirm(stop)) return Result.SignedIn;
+                    await Task.Delay(3000,stop);
+                    if(await Confirm(stop)) return Result.SignedIn;
+                    return outcome==Result.Busy ? Result.Busy : Result.NoInternet;
                     }
-                }, stop);
+                }, stop); } catch(OperationCanceledException) when(!stop.IsCancellationRequested) {
+                    Audit.Write(directory, LastSubmission ? "timeout-after-submit" : "timeout-before-submit");
+                    if(LastSubmission) return await Confirm(stop) ? Result.SignedIn : Result.NoInternet;
+                    return Result.Unconfirmed;
+                }
             }
             catch (Win32Exception ex) { return ex.NativeErrorCode == 5 ? Result.Location : Result.WifiError; }
             catch (WebView2RuntimeNotFoundException) { return Result.Runtime; }
@@ -76,6 +102,7 @@ namespace Campus
             const visible = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
             const buttons = [...document.querySelectorAll('button,a,input[type=button],input[type=submit],[role=button],#login,#logout')].filter(visible);
             const label = el => (el.innerText || el.value || '').replace(/\s+/g,'');
+            if (/已经在线了|账号已在线|帐号已在线|账号已被占用/.test(document.body?.innerText || '')) return 'busy';
             if (buttons.some(b => b.id === 'logout' || /^(注销|注销登录|注销下线|退出登录|下线|登出|logout|signout)$/i.test(label(b)))) return 'online';
             if (/密码错误|密码不正确|账号或密码有误|用户不存在|账号已锁定|认证失败|E2531|E2553|password error/i.test(document.body?.innerText || '')) return 'rejected';
             const fields = [...document.querySelectorAll('input:not(:disabled):not([readonly])')].filter(visible);
@@ -140,9 +167,10 @@ namespace Campus
                     blocked = true;
                 };
                 web.PermissionRequested += (s, e) => e.State = CoreWebView2PermissionState.Deny;
-                bool rejected = false;
+                bool rejected = false, busy = false;
                 web.ScriptDialogOpening += (s, e) => {
-                    rejected = System.Text.RegularExpressions.Regex.IsMatch(e.Message ?? "", "密码错误|认证失败|账号或密码|E2531|E2553");
+                    busy |= System.Text.RegularExpressions.Regex.IsMatch(e.Message ?? "", "已经在线了|账号已在线|帐号已在线|账号已被占用");
+                rejected |= System.Text.RegularExpressions.Regex.IsMatch(e.Message ?? "", "密码错误|认证失败|账号或密码|E2531|E2553");
                 };
                 web.ProcessFailed += (s, e) => {
                     if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited ||
@@ -182,13 +210,15 @@ namespace Campus
                     await Task.Delay(450, token);
                     if (blocked) return Result.Blocked;
                     if (rejected) return Result.Rejected;
-                    if (failed) return Result.PortalError;
+                    if (busy) return Result.Busy;
+                if (failed) return Result.PortalError;
                     if (!submitted && (unreachable || (!loaded && loading.Elapsed.TotalSeconds >= 12)))
                         return Result.Unreachable;
                     if (!Trusted(web.Source)) continue;
                     string state = await web.ExecuteScriptAsync(Inspect);
                     token.ThrowIfCancellationRequested();
-                    if (state == "\"online\"") return submitted ? Result.SignedIn : Result.Online;
+                    if (state == "\"busy\"") return Result.Busy;
+                if (state == "\"online\"") return submitted ? Result.SignedIn : Result.Online;
                     if (state == "\"rejected\"") return Result.Rejected;
                     if (state == "\"blocked\"") return Result.Blocked;
                     if (state != "\"ready\"" || submitted) continue;
@@ -198,9 +228,13 @@ namespace Campus
                     submitted = true;
                     string result = await web.ExecuteScriptAsync(Submit(account));
                     if (result == "\"blocked\"") return Result.Blocked;
-                    if (result == "\"waiting\"") submitted = false;
+                if (result == "\"busy\"") return Result.Busy;
+                if (result == "\"rejected\"") return Result.Rejected;
+                    if (result == "\"waiting\"") submitted = false; else if(result == "\"submitted\"") LastSubmission=true;
                 }
             }
         }
     }
 }
+
+

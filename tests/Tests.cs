@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -44,6 +44,8 @@ namespace Campus
         }
         static async Task Run(Client form)
         {
+            Expect(Client.SwapPriority(Client.ParseOrder("2,0,3,1"),0,1)[0]==0,"priority");
+            Expect(Client.Switchable(Result.Busy) && !Client.Switchable(Result.Blocked) && !Client.Switchable(Result.Rejected),"switch policy");
             Directory.CreateDirectory(Work);
             foreach (Result first in Enum.GetValues(typeof(Result)))
             {
@@ -128,3 +130,5 @@ namespace Campus
         }
     }
 }
+
+
