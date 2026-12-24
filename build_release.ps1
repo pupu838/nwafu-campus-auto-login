@@ -18,7 +18,7 @@ if (Test-Path -LiteralPath "$Sdk\lib\net462\Microsoft.Web.WebView2.WinForms.dll"
     $managed = $Sdk
     $loader = "$Sdk\WebView2Loader.dll"
 }
-$out = if ($Test) { 'build\tests' } else { 'release\v2' }
+$out = if ($Test) { 'build\tests' } else { '.' }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 $assembly = @('Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll')
 foreach ($source in @("$managed\$($assembly[0])", "$managed\$($assembly[1])", $loader)) {
@@ -46,7 +46,7 @@ try { $icon.Save($stream) } finally {
     $pen.Dispose()
     $brush.Dispose()
 }
-$exe = "$out\NWAFUAutoLogin.exe"
+$exe = if ($Test) { "$out\PanelTests.exe" } else { 'NWAFU校园网.exe' }
 $options = @('/nologo','/codepage:65001','/langversion:latest','/deterministic','/optimize+','/platform:x64',
     '/target:winexe','/win32icon:build\app.ico',"/out:$exe",'/r:System.Web.Extensions.dll','/r:System.Net.Http.dll',
     "/r:$out\$($assembly[0])","/r:$out\$($assembly[1])",'src\*.cs')
@@ -64,6 +64,5 @@ if ($Test) {
     if ($LASTEXITCODE) { throw 'Portal tests failed' }
 } else {
     $files = @($exe, "$out\$($assembly[0])", "$out\$($assembly[1])", "$out\WebView2Loader.dll")
-    Compress-Archive -LiteralPath $files -DestinationPath 'release\NWAFUAutoLogin-v2-win64.zip' -Force
     Get-Item -LiteralPath $files | Select-Object Name, Length
 }

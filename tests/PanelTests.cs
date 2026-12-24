@@ -6,7 +6,14 @@ namespace Campus
 {
     internal sealed partial class Client
     {
-        internal void Preview(){Pool(null,EventArgs.Empty);}
+        internal void Preview(){
+            Pool(null,EventArgs.Empty);
+            ShowAccount(ReadSlot(0));
+            if(password.Text!="Demo-pass-1" || password.UseSystemPasswordChar || password.PasswordChar!=0)
+                throw new Exception("primary password");
+            Tests.Log("PASS visible passwords: primary and second account");
+            ShowAccount(null);
+        }
         internal async Task Exercise(string folder)
         {
             // Never touch the user's startup key, real login or network during this test.
@@ -31,6 +38,10 @@ namespace Campus
             startup.Checked = true;
             if (!Save() || !enabled || stored.Password != "mock-secret" || password.Text != "mock-secret" || password.UseSystemPasswordChar)
                 throw new Exception("save");
+            ShowAccount(null);
+            ShowAccount(stored);
+            if(password.Text!="mock-secret" || password.PasswordChar!=0 || password.UseSystemPasswordChar || dirty)
+                throw new Exception("visible stored password");
             startup.Checked = false;
             if (!Save() || enabled || stored.Password != "mock-secret")
                 throw new Exception("retain password");

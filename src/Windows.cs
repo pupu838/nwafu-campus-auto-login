@@ -54,7 +54,7 @@ namespace Campus
         const string Name = "NWAFUAutoLogin";
         static string Script => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), Name + ".vbs");
         internal static string Command(string exe) => "\"" + exe + "\" --autostart";
-        static string Registered => Registry.GetValue(@"HKEY_CURRENT_USER\" + Key, Name, null) as string;
+        internal static string Registered => Registry.GetValue(@"HKEY_CURRENT_USER\" + Key, Name, null) as string;
         public static bool Enabled => !string.IsNullOrWhiteSpace(Registered) || File.Exists(Script);
 
         public static void Set(bool enable, string exe)

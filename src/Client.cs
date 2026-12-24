@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
+[assembly: System.Reflection.AssemblyVersion("3.0.0.0")]
 namespace Campus
 {
     internal static class Program
@@ -113,22 +114,21 @@ namespace Campus
             if (interval == null) return;
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var panel = Rounded(20, 18, 408, 138, 15))
-            using (var bg = new SolidBrush(pale)) g.FillPath(bg, panel);
-            using (var pen = new Pen(teal, Px(3)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var bg = new LinearGradientBrush(new Rectangle(0,0,Px(276),Height),
+                Color.FromArgb(15,44,50), Color.FromArgb(14,71,69), 65f))
+                g.FillRectangle(bg,0,0,Px(276),Height);
+            using (var ring = new Pen(Color.FromArgb(44,118,229,200),scale))
+            using (var pen = new Pen(Color.FromArgb(126,238,203),Px(5)) { StartCap=LineCap.Round,EndCap=LineCap.Round })
             {
-                for (int i = 0; i < 3; i++)
-                {
-                    int r = 28 - i * 8;
-                    g.DrawArc(pen, Px(65-r), Px(75-r), Px(2*r), Px(2*r), 226, 88);
-                }
-                using (var dot = new SolidBrush(teal)) g.FillEllipse(dot, Px(62), Px(70), Px(6), Px(6));
+                for(int r=43;r<64;r+=10) g.DrawEllipse(ring,Px(138-r),Px(122-r),Px(2*r),Px(2*r));
+                for(int r=14;r<=34;r+=10) g.DrawArc(pen,Px(138-r),Px(137-r),Px(2*r),Px(2*r),226,88);
+                using(var dot=new SolidBrush(pen.Color)) g.FillEllipse(dot,Px(134),Px(132),Px(8),Px(8));
             }
-            Border(g, user, 30, 199, 388);
-            Border(g, password, 30, 279, 388);
-            Border(g, interval, 294, 346, 91);
-            using (var line = new Pen(Color.FromArgb(227,233,234), scale))
-                g.DrawLine(line, Px(30),Px(335),Px(418),Px(335));
+            Border(g,user,310,100,332);
+            Border(g,password,310,188,332);
+            Border(g,interval,512,254,94);
+            using(var rule=new Pen(Color.FromArgb(227,233,234),scale))
+                g.DrawLine(rule,Px(310),Px(241),Px(642),Px(241));
         }
         void Border(Graphics g, Control field, int x, int y, int w)
         {
@@ -145,39 +145,45 @@ namespace Campus
             bold = new Font(normal, FontStyle.Bold);
             title = new Font(normal.FontFamily, 15, FontStyle.Bold);
             small = new Font(normal.FontFamily, 9);
-            Text = "NWAFU 校园网";
+            Text = "NWAFU 校园网   ·   v3.0";
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Font = normal;
             ForeColor = ink;
             BackColor = Color.White;
-            ClientSize = new Size(Px(448), Px(553));
+            ClientSize = new Size(Px(676), Px(440));
             DoubleBuffered = true;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             CenterToScreen();
-            status = LabelAt("自动检查已暂停",101,32,306,34,title,ink);
-            info = LabelAt("仅在连接 NWAFU 时尝试登录",102,65,305,24,small,muted);
-            toggle = Action("开启自动检查",36,101,182,39,teal,Color.White,Toggle);
-            check = Action("立即检查",230,101,182,39,Color.White,teal,Manual);
-            Action("账号库",225,165,90,30,Color.White,teal,Pool);
-            LabelAt("主账号",28,165,182,30,bold,ink);
-            forget = Action("清空全部",324,165,94,30,Color.White,muted,Forget);
-            user = Field(30,199,388,128);
-            user.AccessibleName = "校园网账号";
-            LabelAt("登录密码",28,245,130,30,bold,ink);
-            password = Field(30,279,388,512);
-            password.AccessibleName = "登录密码";
-            LabelAt("检查间隔",28,346,150,38,bold,ink);
-            interval = Field(294,346,91,5);
-            interval.AccessibleName = "检查间隔（秒）";
-            interval.TextAlign = HorizontalAlignment.Center;
-            LabelAt("秒",393,346,32,38,normal,muted);
-            startup = Add(new CheckBox { Text = "开机自启（登录 Windows 后在托盘运行）",
-                Font = normal, ForeColor = ink, Cursor = Cursors.Hand },31,395,385,32);
-            note = LabelAt("关闭窗口后，程序会留在系统托盘。",28,432,394,32,small,muted);
-            Action("退出程序",28,480,108,44,Color.FromArgb(242,245,246),muted,Quit);
-            AcceptButton = Action("保存设置",151,480,267,44,teal,Color.White,(s,e) => Save());
+            var mint=Color.FromArgb(126,238,203);
+            var dark=Color.FromArgb(24,78,77);
+            LabelAt("NWAFU   校园网",24,14,177,30,bold,Color.White);
+            LabelAt("v3.0",213,14,50,30,small,mint);
+            status=LabelAt("自动检查已暂停",6,192,264,40,title,Color.White);
+            info=LabelAt("连接 NWAFU 后可自动登录",14,232,248,49,small,Color.FromArgb(196,224,220));
+            info.TextAlign=status.TextAlign=ContentAlignment.MiddleCenter;
+            toggle=Action("开启自动检查",26,300,224,44,mint,ink,Toggle);
+            check=Action("立即检查",26,356,224,44,dark,Color.White,Manual);
+            LabelAt("连接设置",308,18,157,42,title,ink);
+            Action("管理账号  ›",520,20,122,38,pale,teal,Pool);
+            LabelAt("首选账号",308,69,150,26,bold,ink);
+            forget=Action("清空全部",548,67,94,28,Color.White,muted,Forget);
+            user=Field(310,100,332,128);
+            user.AccessibleName="校园网账号";
+            LabelAt("登录密码",308,157,150,26,bold,ink);
+            password=Field(310,188,332,512);
+            password.AccessibleName="登录密码";
+            password.UseSystemPasswordChar=false;
+            LabelAt("检查间隔",308,254,140,39,bold,ink);
+            interval=Field(512,254,94,5);
+            interval.AccessibleName="检查间隔（秒）";
+            interval.TextAlign=HorizontalAlignment.Center;
+            LabelAt("秒",619,254,32,39,normal,muted);
+            startup=Add(new CheckBox { Text="登录 Windows 后自动启动", Font=normal, ForeColor=ink, Cursor=Cursors.Hand },311,303,332,30);
+            note=LabelAt("关闭窗口后，程序会留在系统托盘。",308,335,340,40,small,muted);
+            Action("退出程序",310,378,111,42,Color.FromArgb(242,245,246),muted,Quit);
+            AcceptButton=Action("保存设置",433,378,209,42,teal,Color.White,(s,e)=>Save());
             var menu = new ContextMenuStrip();
             menu.Items.Add("打开控制面板",null,(s,e) => Reveal());
             toggleItem = new ToolStripMenuItem("开启自动检查",null,Toggle);
@@ -197,8 +203,12 @@ namespace Campus
                 loadAccount=()=>ReadSlot(order[0]);
                 saveAccount=value=>Vault.Save(value,Key(order[0]));
                 startup.Checked = Startup.Enabled;
-                var primary=loadAccount(); savedUser=primary?.User; password.Text=primary?.Password??"";
-                user.Text = savedUser ?? "";
+                ShowAccount(loadAccount());
+                if(startup.Checked && Startup.Registered!=Startup.Command(Application.ExecutablePath))
+                {
+                    try { setStartup(true,Application.ExecutablePath); }
+                    catch { Message("请保存设置以更新开机启动路径。",true); }
+                }
                 if (savedUser == null) settings.Monitoring = false;
                 if (settings.Monitoring) status.Text = "自动检查已开启";
             }
@@ -218,6 +228,14 @@ namespace Campus
             timer.Start();
         }
 
+        void ShowAccount(Account account)
+        {
+            savedUser=account?.User;
+            user.Text=savedUser??"";
+            password.Text=account?.Password??"";
+            dirty=false;
+            Hint();
+        }
         void Hint()
         {
             bool same = savedUser != null && savedUser == user.Text.Trim();
@@ -278,7 +296,11 @@ namespace Campus
             catch { Message("检查间隔未保存，请检查本地文件夹权限。",true); return false; }
             try { setStartup(startup.Checked, Application.ExecutablePath); }
             catch { Message("开机启动设置未生效，请检查启动项权限。",true); return false; }
-            if(name==savedUser && name!=null && password.Text=="") password.Text=loadAccount()?.Password??"";
+            if(name==savedUser && password.Text=="")
+            {
+                try { password.Text=loadAccount()?.Password??""; }
+                catch { Message("无法读取已保存的密码。",true); return false; }
+            }
             dirty = false;
             Message(settings.Monitoring ? "设置已保存，自动检查已开启。" : "设置已保存。点击「开启自动检查」开始运行。",false);
             return true;

@@ -68,10 +68,10 @@ namespace Campus {
    if(dirty){Message("请先保存首页设置",true);return;}
    timer.Stop();
    try{
-    using(var f=new Form{Text="NWAFU   /   账号库",ClientSize=new Size(720,448),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,AutoScaleMode=AutoScaleMode.None,BackColor=Color.White}){
+    using(var f=new Form{Text="NWAFU 校园网   ·   账号库   v3.0",ClientSize=new Size(720,448),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,AutoScaleMode=AutoScaleMode.None,BackColor=Color.White}){
      var green=Color.FromArgb(0,108,96);var ink=Color.FromArgb(24,46,46);var grey=Color.FromArgb(94,113,113);
      var tint=Color.FromArgb(225,244,239);var soft=Color.FromArgb(244,248,247);
-     Font F(int size,bool strong=false){return new Font("Microsoft YaHei UI",size,strong?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);}
+     Font F(int size,bool strong=false){return new Font("Microsoft YaHei UI",size*scale,strong?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);}
      f.Font=F(14);
      Label L(string t,int x,int y,int w,int h,int size,Color c,bool strong=false){
       var l=new Label{Text=t,Bounds=new Rectangle(x,y,w,h),TextAlign=ContentAlignment.MiddleLeft,Font=F(size,strong),ForeColor=c,BackColor=Color.Transparent};f.Controls.Add(l);return l;
@@ -85,7 +85,7 @@ namespace Campus {
       var t=new TextBox{AccessibleName=name,UseSystemPasswordChar=false,BorderStyle=BorderStyle.None,BackColor=soft,ForeColor=ink,Font=F(17),Bounds=new Rectangle(14,12,324,26)};
       frame.Controls.Add(t);f.Controls.Add(frame);return t;
      }
-     f.Paint+=(o,e)=>{using(var brush=new SolidBrush(soft))e.Graphics.FillRectangle(brush,0,0,294,f.ClientSize.Height);};
+     f.Paint+=(o,e)=>{using(var brush=new SolidBrush(soft))e.Graphics.FillRectangle(brush,0,0,Px(294),f.ClientSize.Height);};
      L("连接顺序",26,22,164,40,23,ink,true);
      var counter=L("",220,26,60,32,14,grey);
      L("从上到下依次尝试",27,63,245,24,14,grey);
@@ -99,8 +99,8 @@ namespace Campus {
       using(var brush=new SolidBrush(sel?tint:soft))b.Graphics.FillRectangle(brush,r);
       if(sel)using(var brush=new SolidBrush(green))b.Graphics.FillRectangle(brush,r.X,r.Y,3,r.Height);
       var fl=TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine;
-      TextRenderer.DrawText(b.Graphics,(b.Index+1).ToString("00"),num,new Rectangle(12,r.Y,34,r.Height),sel?green:grey,fl);
-      TextRenderer.DrawText(b.Graphics,list.Items[b.Index].ToString(),list.Font,new Rectangle(49,r.Y,202,r.Height),sel?green:ink,fl);
+      TextRenderer.DrawText(b.Graphics,(b.Index+1).ToString("00"),num,new Rectangle(Px(12),r.Y,Px(34),r.Height),sel?green:grey,fl);
+      TextRenderer.DrawText(b.Graphics,list.Items[b.Index].ToString(),list.Font,new Rectangle(Px(49),r.Y,Px(202),r.Height),sel?green:ink,fl);
      };
      var up=B("↑  上移",21,333,121,Color.White,green);var down=B("↓  下移",152,333,121,Color.White,green);
      var add=B("＋  添加账号",21,385,252,tint,green);
@@ -166,6 +166,7 @@ namespace Campus {
        RefreshList(0);msg.Text="已移除。";
       }catch{msg.Text="移除未完成，请重新打开账号库核对。";}
      };
+     f.Scale(new SizeF(scale,scale));list.ItemHeight=Px(55);
      RefreshList(0);
 #if TEST
      f.Opacity=0;f.ShowInTaskbar=false;f.Show();f.Update();var handle=f.Handle;var uh=u.Handle;var ph=pw.Handle;
@@ -178,12 +179,19 @@ namespace Campus {
      f.ShowDialog(this);
 #endif
      }
-     var primary=loadAccount();savedUser=primary?.User;user.Text=savedUser??"";password.Text=primary?.Password??"";dirty=false;Hint();
+#if !TEST
+     ShowAccount(loadAccount());Message("已同步账号和连接顺序。",false);
      failures=0;locked=false;next=DateTime.MinValue;
      if(savedUser==null){settings.Monitoring=false;settings.Save(directory);Display("自动检查已暂停","请先添加账号");}
      UpdateActions();
+#endif
     }
-   }catch{Message("无法打开账号库，请检查 Windows 凭据管理器",true);}
+   }
+#if TEST
+   catch {throw;}
+#else
+   catch{Message("无法打开账号库，请检查 Windows 凭据管理器",true);}
+#endif
    finally{timer.Start();}
   }
  }

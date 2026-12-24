@@ -28,3 +28,9 @@ drivers/msedgedriver.exe
 .DS_Store
 Thumbs.db
 .vscode/
+
+/*.exe
+/*.dll
+client.json
+priority.txt
+logs/
