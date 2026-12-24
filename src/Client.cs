@@ -166,12 +166,8 @@ namespace Campus
             user = Field(30,199,388,128);
             user.AccessibleName = "校园网账号";
             LabelAt("登录密码",28,245,130,30,bold,ink);
-            var show = Add(new CheckBox { Text = "显示密码", Font = small, ForeColor = muted },330,246,90,28);
             password = Field(30,279,388,512);
             password.AccessibleName = "登录密码";
-            password.UseSystemPasswordChar = true;
-            show.CheckedChanged += (s, e) => password.UseSystemPasswordChar = !show.Checked;
-            VisibleChanged += (s, e) => { if (!Visible) show.Checked = false; };
             LabelAt("检查间隔",28,346,150,38,bold,ink);
             interval = Field(294,346,91,5);
             interval.AccessibleName = "检查间隔（秒）";
@@ -201,7 +197,7 @@ namespace Campus
                 loadAccount=()=>ReadSlot(order[0]);
                 saveAccount=value=>Vault.Save(value,Key(order[0]));
                 startup.Checked = Startup.Enabled;
-                savedUser = loadAccount()?.User;
+                var primary=loadAccount(); savedUser=primary?.User; password.Text=primary?.Password??"";
                 user.Text = savedUser ?? "";
                 if (savedUser == null) settings.Monitoring = false;
                 if (settings.Monitoring) status.Text = "自动检查已开启";
@@ -213,7 +209,7 @@ namespace Campus
             foreach (var box in new[] {user,password,interval})
                 box.TextChanged += (s,e) => Changed();
             startup.CheckedChanged += (s,e) => Changed();
-            user.TextChanged += (s,e) => Hint();
+            user.TextChanged += (s,e) => { password.Clear(); Hint(); };
             UpdateActions();
             timer.Tick += (s,e) => {
                 if (signal.WaitOne(0)) Reveal();
@@ -260,12 +256,12 @@ namespace Campus
             bool replaced = password.Text.Length != 0;
             try
             {
+                if (replaced && name==savedUser && password.Text==loadAccount()?.Password) replaced=false;
                 if (replaced)
                 {
                     pending?.Cancel();
                     saveAccount(new Account(name, password.Text));
                     savedUser = name;
-                    password.Clear();
                     Hint();
                     failures = 0;
                     locked = false;
@@ -282,6 +278,7 @@ namespace Campus
             catch { Message("检查间隔未保存，请检查本地文件夹权限。",true); return false; }
             try { setStartup(startup.Checked, Application.ExecutablePath); }
             catch { Message("开机启动设置未生效，请检查启动项权限。",true); return false; }
+            if(name==savedUser && name!=null && password.Text=="") password.Text=loadAccount()?.Password??"";
             dirty = false;
             Message(settings.Monitoring ? "设置已保存，自动检查已开启。" : "设置已保存。点击「开启自动检查」开始运行。",false);
             return true;
@@ -431,5 +428,4 @@ namespace Campus
         }
     }
 }
-
 

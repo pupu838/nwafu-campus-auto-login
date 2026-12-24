@@ -6,6 +6,7 @@ namespace Campus
 {
     internal sealed partial class Client
     {
+        internal void Preview(){Pool(null,EventArgs.Empty);}
         internal async Task Exercise(string folder)
         {
             // Never touch the user's startup key, real login or network during this test.
@@ -28,7 +29,7 @@ namespace Campus
             if (Save() || stored != null) throw new Exception("invalid interval");
             interval.Text = "5";
             startup.Checked = true;
-            if (!Save() || !enabled || stored.Password != "mock-secret" || password.Text != "")
+            if (!Save() || !enabled || stored.Password != "mock-secret" || password.Text != "mock-secret" || password.UseSystemPasswordChar)
                 throw new Exception("save");
             startup.Checked = false;
             if (!Save() || enabled || stored.Password != "mock-secret")

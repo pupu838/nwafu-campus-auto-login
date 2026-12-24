@@ -82,6 +82,7 @@ namespace Campus
                 form.DrawToBitmap(png,new Rectangle(Point.Empty,form.Size));
                 png.Save(Path.Combine(Root,"panel.png"));
             }
+            form.Preview();
             await form.Exercise(Work);
             string target = "NWAFUAutoLogin/test/" + Guid.NewGuid().ToString("N");
             var account = new Account("sample","A'\"中文\\!");

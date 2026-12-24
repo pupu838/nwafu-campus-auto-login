@@ -23,7 +23,13 @@ namespace Campus {
  }
  internal sealed partial class Client {
   static string Key(int i){return i==0?"NWAFUAutoLogin/client":"NWAFUAutoLogin/backup-"+i;}
-  static Account ReadSlot(int i){return i==0?Vault.Load():Vault.Read(Key(i));}
+  static Account ReadSlot(int i){
+#if TEST
+   return i<3?new Account("campus_0"+(i+1),"Demo-pass-"+(i+1)):null;
+#else
+   return i==0?Vault.Load():Vault.Read(Key(i));
+#endif
+  }
   int[] order={0,1,2,3};
   string OrderPath {get{return Path.Combine(directory,"priority.txt");}}
   internal static int[] ParseOrder(string s){
@@ -62,34 +68,79 @@ namespace Campus {
    if(dirty){Message("请先保存首页设置",true);return;}
    timer.Stop();
    try{
-    using(var f=new Form{Text="账号库 · 连接优先级",ClientSize=new Size(558,365),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,Font=new Font("Microsoft YaHei UI",9),BackColor=Color.White}){
-     var list=new ListBox{Bounds=new Rectangle(22,60,232,190),Font=new Font("Microsoft YaHei UI",11),ItemHeight=40,DrawMode=DrawMode.OwnerDrawFixed,IntegralHeight=false};
-     list.DrawItem+=(o,b)=>{if(b.Index<0)return;b.DrawBackground();TextRenderer.DrawText(b.Graphics,list.Items[b.Index].ToString(),list.Font,b.Bounds,b.ForeColor,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);};
-     var u=new TextBox{MaxLength=128,Bounds=new Rectangle(282,86,250,30)};
-     var pw=new TextBox{UseSystemPasswordChar=true,MaxLength=256,Bounds=new Rectangle(282,157,250,30)};
-     var msg=new Label{Bounds=new Rectangle(22,310,515,46),ForeColor=Color.Teal};
-     Label L(string t,int x,int y,int w){return new Label{Text=t,Bounds=new Rectangle(x,y,w,25)};}
-     Button B(string t,int x,int y,int w){return new Button{Text=t,Bounds=new Rectangle(x,y,w,36),FlatStyle=FlatStyle.Standard};}
-     var up=B("↑ 上移",22,259,110);var down=B("↓ 下移",144,259,110);
-     var save=B("保存此账号",282,211,147);var remove=B("移除",441,211,91);
-     f.Controls.AddRange(new Control[]{L("从上到下依次尝试，首位为默认账号。请仅添加获授权的账号。",22,20,525),list,up,down,L("校园网账号",282,59,250),u,L("密码（原账号留空则保留）",282,130,255),pw,save,remove,msg,L("密码保存在 Windows 凭据管理器",282,266,260)});
-     int count=0;
-     void RefreshList(int pos){
-      list.Items.Clear();count=0;
-      foreach(int id in order){
-       var a=ReadSlot(id);
-       list.Items.Add("  "+(list.Items.Count+1)+"     "+(a==null?"＋ 添加账号":a.User));
-       if(a!=null)count++;
-      }
-      list.SelectedIndex=Math.Min(pos,Math.Min(count,3));
+    using(var f=new Form{Text="NWAFU   /   账号库",ClientSize=new Size(720,448),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,AutoScaleMode=AutoScaleMode.None,BackColor=Color.White}){
+     var green=Color.FromArgb(0,108,96);var ink=Color.FromArgb(24,46,46);var grey=Color.FromArgb(94,113,113);
+     var tint=Color.FromArgb(225,244,239);var soft=Color.FromArgb(244,248,247);
+     Font F(int size,bool strong=false){return new Font("Microsoft YaHei UI",size,strong?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);}
+     f.Font=F(14);
+     Label L(string t,int x,int y,int w,int h,int size,Color c,bool strong=false){
+      var l=new Label{Text=t,Bounds=new Rectangle(x,y,w,h),TextAlign=ContentAlignment.MiddleLeft,Font=F(size,strong),ForeColor=c,BackColor=Color.Transparent};f.Controls.Add(l);return l;
      }
-     list.SelectedIndexChanged+=(o,args)=>{
-      int i=list.SelectedIndex;if(i<0)return;
-      if(i>count){list.SelectedIndex=count;return;}
-      u.Text=ReadSlot(order[i])?.User??"";pw.Clear();
-      up.Enabled=i>0&&i<count;down.Enabled=i<count-1;remove.Enabled=i<count;
-      msg.Text="编辑后请先保存，再切换账号。排序操作立即生效。";
+     Button B(string t,int x,int y,int w,Color bg,Color fg){
+      var b=new Button{Text=t,Bounds=new Rectangle(x,y,w,40),BackColor=bg,ForeColor=fg,Cursor=Cursors.Hand,FlatStyle=FlatStyle.Flat,Font=F(14,true)};
+      b.FlatAppearance.BorderSize=0;f.Controls.Add(b);return b;
+     }
+     TextBox Input(int y,string name){
+      var frame=new Panel{BackColor=soft,Bounds=new Rectangle(332,y,352,48)};
+      var t=new TextBox{AccessibleName=name,UseSystemPasswordChar=false,BorderStyle=BorderStyle.None,BackColor=soft,ForeColor=ink,Font=F(17),Bounds=new Rectangle(14,12,324,26)};
+      frame.Controls.Add(t);f.Controls.Add(frame);return t;
+     }
+     f.Paint+=(o,e)=>{using(var brush=new SolidBrush(soft))e.Graphics.FillRectangle(brush,0,0,294,f.ClientSize.Height);};
+     L("连接顺序",26,22,164,40,23,ink,true);
+     var counter=L("",220,26,60,32,14,grey);
+     L("从上到下依次尝试",27,63,245,24,14,grey);
+     var list=new ListBox{Bounds=new Rectangle(18,103,258,224),BorderStyle=BorderStyle.None,BackColor=soft,Font=F(16),ItemHeight=55,DrawMode=DrawMode.OwnerDrawFixed,IntegralHeight=false};
+     f.Controls.Add(list);
+     using(var num=F(13,true)){
+     list.DrawItem+=(o,b)=>{
+      if(b.Index<0||b.Index>=list.Items.Count)return;
+      bool sel=(b.State&DrawItemState.Selected)!=0;
+      var r=b.Bounds;r.Inflate(0,-3);
+      using(var brush=new SolidBrush(sel?tint:soft))b.Graphics.FillRectangle(brush,r);
+      if(sel)using(var brush=new SolidBrush(green))b.Graphics.FillRectangle(brush,r.X,r.Y,3,r.Height);
+      var fl=TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine;
+      TextRenderer.DrawText(b.Graphics,(b.Index+1).ToString("00"),num,new Rectangle(12,r.Y,34,r.Height),sel?green:grey,fl);
+      TextRenderer.DrawText(b.Graphics,list.Items[b.Index].ToString(),list.Font,new Rectangle(49,r.Y,202,r.Height),sel?green:ink,fl);
      };
+     var up=B("↑  上移",21,333,121,Color.White,green);var down=B("↓  下移",152,333,121,Color.White,green);
+     var add=B("＋  添加账号",21,385,252,tint,green);
+     var head=L("编辑账号",332,22,230,40,23,ink,true);
+     var remove=B("移除",615,23,69,Color.White,Color.FromArgb(175,63,52));
+     var msg=L("",333,63,355,30,14,grey);
+     L("校园网账号",332,112,310,26,14,grey,true);
+     var u=Input(144,"校园网账号");u.MaxLength=128;
+     L("登录密码",332,217,310,26,14,grey,true);
+     var pw=Input(249,"登录密码");pw.MaxLength=512;
+     var save=B("保存账号",332,333,352,green,Color.White);
+     L("凭据保存在本机 Windows 凭据管理器",334,388,357,34,13,grey);
+     int count=0;bool editing=false,loading=false;
+     void Changed(){
+      if(loading)return;
+      editing=true;list.Enabled=up.Enabled=down.Enabled=add.Enabled=remove.Enabled=false;
+      msg.Text="有未保存的修改，按 Esc 放弃"; 
+     }
+     u.TextChanged+=(o,a)=>Changed();pw.TextChanged+=(o,a)=>Changed();
+     void SelectRow(int i){
+      loading=true;editing=false;list.Enabled=true;
+      var a=i<count?ReadSlot(order[i]):null;
+      u.Text=a?.User??"";pw.Text=a?.Password??"";
+      head.Text=a==null?"添加账号":"编辑账号";
+      msg.Text=a==null?"填写账号和密码后保存":i==0?"首选账号":"备用账号  ·  第 "+(i+1)+" 顺位";
+      up.Enabled=i>0&&i<count;down.Enabled=i<count-1;remove.Visible=remove.Enabled=i<count;
+      add.Enabled=count<4&&i<count;loading=false;
+     }
+     void RefreshList(int pos){
+      loading=true;list.Items.Clear();count=0;
+      foreach(int id in order){var a=ReadSlot(id);if(a!=null){list.Items.Add(a.User);count++;}}
+      counter.Text=count+" / 4";
+      if(count>0)list.SelectedIndex=Math.Min(count-1,pos);
+      SelectRow(count==0?0:list.SelectedIndex);
+     }
+     f.KeyPreview=true;f.KeyDown+=(o,a)=>{if(a.KeyCode==Keys.Escape){RefreshList(Math.Max(list.SelectedIndex,0));a.SuppressKeyPress=true;}};
+     f.FormClosing+=(o,a)=>{if(editing && MessageBox.Show(f,"放弃未保存的修改？","账号库",MessageBoxButtons.YesNo)!=DialogResult.Yes)a.Cancel=true;};
+     list.SelectedIndexChanged+=(o,a)=>{if(!loading&&list.SelectedIndex>=0)SelectRow(list.SelectedIndex);};
+     add.Click+=(o,a)=>{list.ClearSelected();SelectRow(count);u.Focus();};
+     f.AcceptButton=save;
      void Shift(int n){
       int i=list.SelectedIndex;
       try{Store(SwapPriority(order,i,i+n));RefreshList(i+n);msg.Text="优先级已保存，密码随账号移动。";}
@@ -98,8 +149,8 @@ namespace Campus {
      up.Click+=(o,args)=>Shift(-1);down.Click+=(o,args)=>Shift(1);
      save.Click+=(o,args)=>{
       try{
-       int i=list.SelectedIndex,id=order[i];var name=u.Text.Trim();var old=ReadSlot(id);
-       if(name.Length==0 || (pw.Text.Length==0 && old?.User!=name)){msg.Text="新增或更换账号时请填写密码。";return;}
+       int i=list.SelectedIndex<0?count:list.SelectedIndex,id=order[i];var name=u.Text.Trim();var old=ReadSlot(id);
+       if(name.Length==0 || (pw.Text.Length==0)){msg.Text="新增或更换账号时请填写密码。";return;}
        foreach(int k in order)if(k!=id && string.Equals(ReadSlot(k)?.User,name,StringComparison.OrdinalIgnoreCase)){msg.Text="该账号已经在列表中。";return;}
        Vault.Save(new Account(name,pw.Text.Length==0?old.Password:pw.Text),Key(id));
        RefreshList(i);msg.Text="账号已保存。";
@@ -115,8 +166,19 @@ namespace Campus {
        RefreshList(0);msg.Text="已移除。";
       }catch{msg.Text="移除未完成，请重新打开账号库核对。";}
      };
-     RefreshList(0);f.ShowDialog(this);
-     savedUser=loadAccount()?.User;user.Text=savedUser??"";password.Clear();dirty=false;Hint();
+     RefreshList(0);
+#if TEST
+     f.Opacity=0;f.ShowInTaskbar=false;f.Show();f.Update();var handle=f.Handle;var uh=u.Handle;var ph=pw.Handle;
+     foreach(Control c in f.Controls){var h=c.Handle;}
+     list.SelectedIndex=1;
+     if(pw.UseSystemPasswordChar||pw.Text!="Demo-pass-2")throw new Exception("preview");
+     using(var bmp=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(bmp,new Rectangle(Point.Empty,f.Size));bmp.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"pool.png"));}
+     return;
+#else
+     f.ShowDialog(this);
+#endif
+     }
+     var primary=loadAccount();savedUser=primary?.User;user.Text=savedUser??"";password.Text=primary?.Password??"";dirty=false;Hint();
      failures=0;locked=false;next=DateTime.MinValue;
      if(savedUser==null){settings.Monitoring=false;settings.Save(directory);Display("自动检查已暂停","请先添加账号");}
      UpdateActions();
@@ -126,5 +188,7 @@ namespace Campus {
   }
  }
 }
+
+
 
 
